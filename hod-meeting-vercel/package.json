@@ -1,0 +1,11 @@
+{
+  "name": "hod-meeting-automation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Emails HODs who miss the daily 10:45 AM Google Meet HOD meeting",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node test/match.test.js"
+  }
+}

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Setup Guide – HOD Meeting Automation (Vercel)</title>
+<style>
+  body{font-family:Segoe UI,Arial,sans-serif;max-width:900px;margin:30px auto;padding:0 20px;color:#222;line-height:1.6}
+  h1{color:#1f4e79;border-bottom:3px solid #1f4e79;padding-bottom:8px}
+  h2{color:#fff;background:#1f4e79;padding:8px 14px;border-radius:6px;margin-top:40px}
+  h3{color:#1f4e79;margin-top:26px}
+  code{background:#f2f2f2;padding:2px 6px;border-radius:4px;font-family:Consolas,monospace}
+  .box{border-left:5px solid #2e75b6;background:#eef5fc;padding:10px 16px;margin:14px 0;border-radius:4px}
+  .warn{border-left:5px solid #c00000;background:#fdeeee;padding:10px 16px;margin:14px 0;border-radius:4px}
+  .ok{border-left:5px solid #38761d;background:#eef7ea;padding:10px 16px;margin:14px 0;border-radius:4px}
+  ol li{margin-bottom:8px}
+  table{border-collapse:collapse;width:100%;margin:10px 0}
+  td,th{border:1px solid #ccc;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#dde8f3}
+</style>
+</head>
+<body>
+
+<h1>HOD Meeting – Automatic Absence Email<br><small style="font-size:16px;color:#555">Vercel version · complete setup guide (one time, about 40 minutes)</small></h1>
+
+<h3>How it works</h3>
+<ul>
+<li>Every working day at about <b>11:45 AM</b>, Vercel runs the check automatically.</li>
+<li>It asks Google Meet who joined today's HOD meeting and compares that with the <b>HOD List</b> in your Google Sheet.</li>
+<li>Every HOD who did not join gets the email <i>"Notice: Absence from Mandatory HOD Meeting"</i> from Gmail, with the sender name <b>HR Department</b>.</li>
+<li>You get a daily summary. Everything is written to the Google Sheet.</li>
+<li>A web <b>dashboard</b> lets you preview today's result (no emails) or run the check by hand.</li>
+</ul>
+<div class="box"><b>Safety:</b> if no meeting happened today, nobody is emailed (you get an alert). Sundays, dates in the <b>Holidays</b> tab and HODs in the <b>Approved Leave</b> tab are skipped. Nobody is emailed twice for the same day. It starts in <b>Test Mode</b>, so every notice comes to you first.</div>
+
+<div class="warn"><b>Before you start:</b> the HOD meeting must use the <b>same Meet link every day</b> (a repeating Google Calendar event), and it must be created by <b>mis.gcs1@gmail.com</b>. That is the account you will connect.</div>
+
+<h3>What's in the folder <code>hod-meeting-vercel</code></h3>
+<table>
+<tr><th>File / folder</th><th>What it is</th></tr>
+<tr><td><code>api/</code></td><td>The server code (daily check, dashboard actions, Google sign-in)</td></tr>
+<tr><td><code>lib/</code></td><td>Shared code: Google Meet, Sheets and Gmail, plus the attendance logic</td></tr>
+<tr><td><code>public/index.html</code></td><td>The dashboard page</td></tr>
+<tr><td><code>public/privacy.html</code></td><td>Privacy policy page (Google needs it in Part F)</td></tr>
+<tr><td><code>vercel.json</code></td><td>The daily schedule (cron)</td></tr>
+<tr><td><code>.env.example</code></td><td>List of the settings (environment variables) Vercel needs</td></tr>
+</table>
+<p>No <code>npm install</code> is needed. The app has no packages to install.</p>
+
+<!-- ===================================================== -->
+<h2>PART A – Make the Google Sheet</h2>
+<ol>
+<li>In your browser, signed in as <b>mis.gcs1@gmail.com</b>, go to <code>https://sheets.new</code>.</li>
+<li>Click "Untitled spreadsheet" (top left) and rename it <b>HOD Meeting Attendance</b>.</li>
+<li>Look at the address bar. The link looks like:<br>
+<code>https://docs.google.com/spreadsheets/d/<b style="color:#c00000">1AbCdEfGh...XyZ</b>/edit#gid=0</code><br>
+The red part between <code>/d/</code> and <code>/edit</code> is the <b>Sheet ID</b>. Select it, copy it (<code>Ctrl + C</code>), and paste it into Notepad for later.</li>
+</ol>
+<p>Leave the sheet empty. The dashboard creates all the tabs for you.</p>
+
+<!-- ===================================================== -->
+<h2>PART B – Put the code on GitHub and deploy to Vercel</h2>
+
+<h3>B1. Upload to GitHub</h3>
+<ol>
+<li>Go to <code>https://github.com/new</code> (sign in if asked).</li>
+<li>Repository name: <b>hod-meeting-automation</b>. Choose <b>Private</b>. Click <b>Create repository</b>.</li>
+<li>On the next page, click the link <b>"uploading an existing file"</b>.</li>
+<li>Open File Explorer and go to <code>Documents\Google Meet -Automations\HOD Meeting\hod-meeting-vercel</code>.
+Press <code>Ctrl + A</code> to select <b>everything inside</b> that folder (the folders <code>api</code>, <code>lib</code>, <code>public</code>, <code>test</code> and all the files) and drag it into the GitHub page.</li>
+<li>Wait for the files to finish uploading, then click <b>Commit changes</b>.</li>
+<li>Check that the repository shows <code>api</code>, <code>lib</code>, <code>public</code> and <code>vercel.json</code> at the top level, not inside another folder.</li>
+</ol>
+<div class="box">Files starting with a dot (<code>.gitignore</code>, <code>.env.example</code>) may be hidden in File Explorer. That's fine. They're optional.</div>
+
+<h3>B2. Create the Vercel project</h3>
+<ol>
+<li>Go to <code>https://vercel.com/new</code> (sign in with GitHub if asked).</li>
+<li>Find <b>hod-meeting-automation</b> in the list and click <b>Import</b>. (If it's not listed, click "Adjust GitHub App Permissions" and allow that repository.)</li>
+<li>Framework Preset: leave it as <b>Other</b>. Don't change the build settings.</li>
+<li>Open <b>Environment Variables</b> and add these three (type the Key, paste the Value, click <b>Add</b>):
+<table>
+<tr><th>Key</th><th>Value</th></tr>
+<tr><td><code>SHEET_ID</code></td><td>the Sheet ID from Part A</td></tr>
+<tr><td><code>ADMIN_KEY</code></td><td>a password you choose for the dashboard (e.g. <code>Gcs@Hod2026!</code>). Write it down.</td></tr>
+<tr><td><code>CRON_SECRET</code></td><td>any long random text, e.g. <code>hod-cron-7f3k9q2m8x1z</code>. You never need to type it again.</td></tr>
+</table></li>
+<li>Click <b>Deploy</b>. Wait about 1 minute until you see "Congratulations".</li>
+<li>Click <b>Continue to Dashboard</b>. Under <b>Domains</b> you'll see your web address, e.g. <code>hod-meeting-automation.vercel.app</code>. Copy it into Notepad. This guide calls it <b>YOUR-APP</b>.</li>
+</ol>
+
+<!-- ===================================================== -->
+<h2>PART C – Google Cloud: allow the app to use Meet, Sheets and Gmail</h2>
+<p>You already have the project <b>HOD Meeting Automation</b>. Go to <code>https://console.cloud.google.com</code> and make sure that name shows in the top bar.</p>
+
+<h3>C1. Turn on 3 APIs</h3>
+<p>For each name below: click the search bar at the top, type the name, click the result, then click <b>ENABLE</b>. If it says "Manage" or "API enabled", it's already on.</p>
+<ol>
+<li><b>Google Meet REST API</b></li>
+<li><b>Google Sheets API</b></li>
+<li><b>Gmail API</b></li>
+</ol>
+
+<h3>C2. Add yourself as a test user</h3>
+<ol>
+<li>Search <b>OAuth consent screen</b> → left side <b>Audience</b>.</li>
+<li>It should say <b>User type: External</b> and <b>Publishing status: Testing</b>.</li>
+<li>Scroll to <b>Test users</b> → <b>+ Add users</b> → type <code>mis.gcs1@gmail.com</code> → <b>Save</b>. Check that it now appears in the list.</li>
+</ol>
+
+<h3>C3. Create the login keys (OAuth client)</h3>
+<ol>
+<li>On the left, click <b>Clients</b> → <b>+ Create client</b>.</li>
+<li>Application type: <b>Web application</b>. Name: <b>HOD Meeting Vercel</b>.</li>
+<li>Under <b>Authorised redirect URIs</b>, click <b>+ Add URI</b> and type exactly:<br>
+<code>https://YOUR-APP/api/auth/callback</code><br>
+(for example <code>https://hod-meeting-automation.vercel.app/api/auth/callback</code>, with no space or slash at the end).</li>
+<li>Click <b>Create</b>. A box shows the <b>Client ID</b> and <b>Client secret</b>. Copy both into Notepad.
+<br><small>If the secret isn't shown, open the client again and use "Add secret".</small></li>
+</ol>
+
+<h3>C4. Give the keys to Vercel</h3>
+<ol>
+<li>In Vercel, open your project → <b>Settings</b> (top) → <b>Environment Variables</b> (left).</li>
+<li>Add <code>GOOGLE_CLIENT_ID</code> = the Client ID → <b>Save</b>.</li>
+<li>Add <code>GOOGLE_CLIENT_SECRET</code> = the Client secret → <b>Save</b>.</li>
+<li>Click <b>Deployments</b> (top) → on the top row click <b>⋯</b> → <b>Redeploy</b> → <b>Redeploy</b>. Wait about 1 minute.
+<br><small>You must redeploy after every environment variable change. Otherwise the app doesn't see the new value.</small></li>
+</ol>
+
+<!-- ===================================================== -->
+<h2>PART D – Connect and test from the dashboard</h2>
+<ol>
+<li>Open <code>https://YOUR-APP</code> in your browser. Type your <b>ADMIN_KEY</b> and click <b>Open dashboard</b>.</li>
+<li>Click <b>1. Connect Google account</b> and choose <b>mis.gcs1@gmail.com</b>.</li>
+<li>On "Google hasn't verified this app", click <b>Advanced</b> → <b>Go to HOD Meeting Automation (unsafe)</b>. This is normal for your own app.</li>
+<li>Tick <b>Select all</b> and click <b>Continue</b>.</li>
+<li>A page says <b>"✅ Google account connected"</b> with a code. Click <b>Copy code</b>, then follow the steps shown on that page: in Vercel add <code>GOOGLE_REFRESH_TOKEN</code>, paste the code, Save, then Redeploy.</li>
+<li>Wait 1 minute, open <code>https://YOUR-APP</code> again, and click <b>Refresh</b>. Every line under "Setup status" should show a green ✔, except "Meeting link in Settings".</li>
+<li>Click <b>2. Set up Google Sheet</b>. Message: "Done – Created: Settings, HOD List…".</li>
+<li>Click <b>Open Google Sheet ↗</b> and fill it in:
+  <ul>
+  <li><b>Settings tab:</b> paste the HOD meeting link next to <b>Meeting Link or Code</b>. To get it, open the meeting in Google Calendar and copy the "Join with Google Meet" link. Optional: CC Emails, Reply-To Email. Keep <b>Test Mode = YES</b>.</li>
+  <li><b>HOD List tab:</b> one row per HOD: Name, Email, <b>Name shown in Google Meet</b> (exactly as on their Meet tile), Active = <b>YES</b>.</li>
+  </ul></li>
+<li>Back on the dashboard, after today's meeting has happened, click <b>Preview today (no emails)</b>. You'll see who is Present, who would get the email, and anyone who <b>joined but didn't match</b> the HOD List. Fix their "Name shown in Google Meet" if needed.</li>
+<li>Click <b>Run check now</b>. Because Test Mode = YES, the notices come to <b>your</b> inbox with <b>[TEST]</b> in the subject, plus a summary email.</li>
+</ol>
+<div class="warn"><b>Name matching:</b> Google doesn't tell the app the email address of people using @gmail.com accounts, only the name on their Meet tile. That's why the <b>"Name shown in Google Meet"</b> column matters. Ask HODs not to change their display name.</div>
+
+<!-- ===================================================== -->
+<h2>PART E – The daily automatic run</h2>
+<p>It's already switched on by <code>vercel.json</code>. It runs Monday to Saturday. Check it in Vercel → your project → <b>Settings → Cron Jobs</b>: you should see <code>/api/cron</code>.</p>
+<div class="box"><b>Timing:</b> on Vercel's free <b>Hobby</b> plan, a daily job runs <b>sometime within the hour</b>, so here between about 11:30 AM and 12:29 PM. On the <b>Pro</b> plan it runs at 11:45 exactly.
+To change the time, edit <code>vercel.json</code>: <code>"15 6 * * 1-6"</code> means 06:15 UTC = 11:45 AM India, Monday–Saturday. India time = UTC + 5:30.</div>
+
+<!-- ===================================================== -->
+<h2>PART F – Before going live: publish the Google app (stops the 7-day expiry)</h2>
+<p>While the Google app is in <b>Testing</b>, Google cancels the connection every 7 days, and the daily check would stop. Do this once your testing is done:</p>
+<ol>
+<li>Google Cloud → search <b>OAuth consent screen</b> → left side <b>Branding</b>.</li>
+<li>Fill in:
+  <ul>
+  <li><b>Application home page:</b> <code>https://YOUR-APP</code></li>
+  <li><b>Application privacy policy link:</b> <code>https://YOUR-APP/privacy.html</code></li>
+  <li><b>Authorised domains → + Add domain:</b> <code>YOUR-APP</code> with no https://, e.g. <code>hod-meeting-automation.vercel.app</code></li>
+  </ul>Click <b>Save</b>.</li>
+<li>Left side <b>Audience</b> → <b>Publish app</b> → <b>Confirm</b>. It should say <b>In production</b>.</li>
+<li>Reconnect so you get a token that doesn't expire: open the dashboard → <b>1. Connect Google account</b> → same steps as Part D → copy the new code → in Vercel, <b>Edit</b> <code>GOOGLE_REFRESH_TOKEN</code> → paste → Save → Redeploy.</li>
+<li>Finally, in the Google Sheet <b>Settings</b> tab, change <b>Test Mode</b> to <b>NO</b>. From the next run, real emails go to absent HODs.</li>
+</ol>
+<div class="ok">Done. Nothing needs to stay open on your computer. Vercel runs it every working day.</div>
+
+<!-- ===================================================== -->
+<h2>Day-to-day use (all in the Google Sheet)</h2>
+<table>
+<tr><th>Situation</th><th>What to do</th></tr>
+<tr><td>An HOD has approved leave</td><td>Before 11:30 AM, add a row in <b>Approved Leave</b>: Date (DD/MM/YYYY), Email, Reason.</td></tr>
+<tr><td>No meeting on a holiday</td><td>Add the date in <b>Holidays</b>. (Even if you forget, no meeting means no emails, just an alert to you.)</td></tr>
+<tr><td>New HOD / someone leaves</td><td>Add a row in <b>HOD List</b> / set Active to NO.</td></tr>
+<tr><td>Change the email wording</td><td>Edit <b>Email Subject / Email Body</b> in Settings. Keep <code>[Name]</code> and <code>[Date]</code>.</td></tr>
+<tr><td>History</td><td><b>Absence Log</b> shows every absence. <b>Run Log</b> shows what happened each day. The dashboard shows the last 15 runs.</td></tr>
+</table>
+
+<h2>Troubleshooting</h2>
+<table>
+<tr><th>Problem</th><th>Fix</th></tr>
+<tr><td>"Error 400: redirect_uri_mismatch" when connecting</td><td>The redirect URI in Part C3 must be exactly <code>https://YOUR-APP/api/auth/callback</code>. Fix it in Google Cloud → Clients → your client, Save, wait 2 minutes, then try again.</td></tr>
+<tr><td>"Access blocked … has not completed the Google verification process"</td><td>Part C2: add mis.gcs1@gmail.com under Test users (and click Save), or publish the app (Part F).</td></tr>
+<tr><td>"Google sign-in failed: invalid_grant"</td><td>The connection expired (7-day Testing limit) or was removed. Reconnect (Part D steps 2–5) and update <code>GOOGLE_REFRESH_TOKEN</code>. Do Part F to stop it happening again.</td></tr>
+<tr><td>"SERVICE_DISABLED" / "has not been used in project"</td><td>Part C1: an API isn't enabled. Enable it, wait 2–3 minutes, and try again.</td></tr>
+<tr><td>"Missing environment variable …"</td><td>Add it in Vercel → Settings → Environment Variables, then <b>Redeploy</b>.</td></tr>
+<tr><td>"No HOD meeting found today"</td><td>The link in Settings isn't the HOD meeting, or the meeting wasn't created by mis.gcs1@gmail.com.</td></tr>
+<tr><td>An HOD joined but is marked absent</td><td>Check the "Joined but not matched" list in the preview or summary, and copy that exact name into their <b>Name shown in Google Meet</b> cell.</td></tr>
+<tr><td>Wrong admin password</td><td>The password is the <code>ADMIN_KEY</code> value in Vercel. If you change it, Redeploy.</td></tr>
+</table>
+</body>
+</html>

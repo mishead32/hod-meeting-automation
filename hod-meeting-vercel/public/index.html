@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HOD Meeting Automation</title>
+<style>
+  :root{--blue:#1f4e79;--light:#eef5fc;--green:#38761d;--red:#c00000;--border:#d9e2ec}
+  *{box-sizing:border-box}
+  body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f5f7fa;color:#222}
+  header{background:var(--blue);color:#fff;padding:18px 24px}
+  header h1{margin:0;font-size:22px} header p{margin:4px 0 0;opacity:.85;font-size:14px}
+  main{max-width:980px;margin:24px auto;padding:0 18px}
+  .card{background:#fff;border:1px solid var(--border);border-radius:10px;padding:18px 20px;margin-bottom:18px}
+  .card h2{margin:0 0 12px;font-size:17px;color:var(--blue)}
+  input{padding:9px 10px;border:1px solid #bbb;border-radius:6px;font-size:14px;width:260px}
+  button,.btn{background:var(--blue);color:#fff;border:0;padding:10px 16px;border-radius:6px;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block;margin:4px 6px 4px 0}
+  button.secondary,.btn.secondary{background:#fff;color:var(--blue);border:1px solid var(--blue)}
+  button.danger{background:var(--red)}
+  button:disabled{opacity:.5;cursor:wait}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 16px;font-size:14px}
+  .ok{color:var(--green);font-weight:600} .no{color:var(--red);font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+  th,td{border:1px solid var(--border);padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:var(--light)}
+  .msg{padding:10px 14px;border-radius:6px;margin-top:10px;font-size:14px;white-space:pre-wrap}
+  .msg.info{background:var(--light);border-left:4px solid var(--blue)}
+  .msg.err{background:#fdeeee;border-left:4px solid var(--red)}
+  .msg.good{background:#eef7ea;border-left:4px solid var(--green)}
+  .pill{display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600}
+  .pill.test{background:#fff2cc;color:#7f6000} .pill.live{background:#eef7ea;color:var(--green)}
+  .hidden{display:none}
+  small{color:#666}
+</style>
+</head>
+<body>
+<header>
+  <h1>HOD Meeting – Absence Email Automation</h1>
+  <p>Daily 10:45 AM Google Meet · automatic check every working day after the meeting</p>
+</header>
+<main>
+
+  <div class="card" id="loginCard">
+    <h2>Admin password</h2>
+    <div class="row">
+      <input type="password" id="key" placeholder="Enter ADMIN_KEY">
+      <button onclick="login()">Open dashboard</button>
+    </div>
+    <small>This is the ADMIN_KEY you set in Vercel environment variables.</small>
+    <div id="loginMsg"></div>
+  </div>
+
+  <div id="dash" class="hidden">
+    <div class="card">
+      <h2>Setup status</h2>
+      <div class="checks" id="checks"></div>
+      <div id="statusMsg"></div>
+      <div class="row" style="margin-top:12px">
+        <button onclick="connect()">1. Connect Google account</button>
+        <button onclick="setup()">2. Set up Google Sheet</button>
+        <a class="btn secondary hidden" id="sheetLink" target="_blank">Open Google Sheet ↗</a>
+        <button class="secondary" onclick="loadStatus()">Refresh</button>
+        <button class="secondary" onclick="logout()">Log out</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Today's check</h2>
+      <p style="margin:0 0 8px;font-size:14px">
+        <b>Preview</b> shows who would get the absence email right now – nothing is sent or saved.<br>
+        <b>Run check now</b> does the real thing (same as the automatic daily run). With Test Mode = YES, emails go to the Admin only.
+      </p>
+      <div class="row">
+        <button onclick="run(true)">Preview today (no emails)</button>
+        <button class="danger" onclick="run(false)">Run check now</button>
+      </div>
+      <div id="runMsg"></div>
+      <div id="runResult"></div>
+    </div>
+
+    <div class="card">
+      <h2>Recent runs</h2>
+      <div id="runs"><small>No runs yet.</small></div>
+    </div>
+  </div>
+
+</main>
+<script>
+let KEY = '';
+try { KEY = localStorage.getItem('hodKey') || ''; } catch (e) {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const msg = (el, text, type = 'info') => { $(el).innerHTML = text ? `<div class="msg ${type}">${esc(text)}</div>` : ''; };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-admin-key': KEY, ...(opts.headers || {}) } });
+  const data = await r.json().catch(() => ({ error: 'Unexpected response (' + r.status + ')' }));
+  if (!r.ok) throw new Error(data.error || ('Error ' + r.status));
+  return data;
+}
+
+async function login() {
+  KEY = $('key').value.trim();
+  try { await api('/api/status'); } catch (e) { msg('loginMsg', e.message, 'err'); return; }
+  try { localStorage.setItem('hodKey', KEY); } catch (e) {}
+  showDash();
+}
+function logout() { try { localStorage.removeItem('hodKey'); } catch (e) {} location.reload(); }
+function showDash() { $('loginCard').classList.add('hidden'); $('dash').classList.remove('hidden'); loadStatus(); }
+
+async function loadStatus() {
+  msg('statusMsg', 'Loading…');
+  try {
+    const s = await api('/api/status');
+    const item = (label, ok, extra = '') => `<div>${ok ? '<span class="ok">✔</span>' : '<span class="no">✘</span>'} ${label} ${extra}</div>`;
+    $('checks').innerHTML =
+      item('Google Client ID', s.env.GOOGLE_CLIENT_ID) +
+      item('Google Client Secret', s.env.GOOGLE_CLIENT_SECRET) +
+      item('Google account connected', !!s.connectedAs, s.connectedAs ? `<small>(${esc(s.connectedAs)})</small>` : '') +
+      item('Sheet ID', s.env.SHEET_ID) +
+      item('Cron secret', s.env.CRON_SECRET) +
+      item('Meeting link in Settings', !!s.meeting) +
+      `<div>Mode: ${s.testMode === undefined ? '–' : (/^y/i.test(s.testMode) ? '<span class="pill test">TEST MODE</span>' : '<span class="pill live">LIVE</span>')}</div>`;
+    if (s.sheetUrl) { $('sheetLink').href = s.sheetUrl; $('sheetLink').classList.remove('hidden'); }
+    msg('statusMsg', s.error ? s.error : '', s.error ? 'err' : 'info');
+    if (s.runs && s.runs.length) {
+      $('runs').innerHTML = '<table><tr><th>Run at</th><th>Meeting date</th><th>Result</th></tr>' +
+        s.runs.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('') + '</table>';
+    }
+  } catch (e) { msg('statusMsg', e.message, 'err'); }
+}
+
+function connect() { location.href = '/api/auth/start?key=' + encodeURIComponent(KEY); }
+
+async function setup() {
+  msg('statusMsg', 'Setting up the Google Sheet…');
+  try {
+    const r = await api('/api/setup', { method: 'POST' });
+    msg('statusMsg', `Done – "${r.title}". ${r.created.length ? 'Created: ' + r.created.join(', ') : 'All tabs already existed (nothing overwritten).'}\nNext: open the sheet, paste the meeting link in Settings and fill the HOD List.`, 'good');
+    loadStatus();
+  } catch (e) { msg('statusMsg', e.message, 'err'); }
+}
+
+async function run(dryRun) {
+  if (!dryRun && !confirm('Run the real check now? Absence emails will be sent (to Admin only if Test Mode = YES).')) return;
+  msg('runMsg', dryRun ? 'Checking Google Meet…' : 'Running check and sending emails…');
+  $('runResult').innerHTML = '';
+  try {
+    const r = await api('/api/run', { method: 'POST', body: JSON.stringify({ dryRun }) });
+    msg('runMsg', `${r.date}: ${r.message}`, r.status === 'no-meeting' ? 'err' : 'good');
+    if (r.present) {
+      const tbl = (title, rows, cols) => `<h3 style="font-size:15px;margin:14px 0 4px">${title} (${rows.length})</h3>` +
+        (rows.length ? `<table><tr>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr>${rows.map(x => `<tr>${cols.map(c => `<td>${esc(c[1](x))}</td>`).join('')}</tr>`).join('')}</table>` : '<small>none</small>');
+      $('runResult').innerHTML =
+        tbl(dryRun ? 'Would get absence email' : 'Absence email sent', r.absent, [['Name', x => x.name], ['Email', x => x.email]]) +
+        tbl('Present', r.present, [['Name', x => x.name], ['Joined', x => x.joined]]) +
+        tbl('On approved leave', r.onLeave, [['Name', x => x.name], ['Reason', x => x.reason]]) +
+        (r.alreadyEmailed.length ? tbl('Already emailed today', r.alreadyEmailed, [['Name', x => x]]) : '') +
+        (r.notOnList.length ? tbl('Joined but not matched to HOD List – fix "Name shown in Google Meet"', r.notOnList, [['Name in Meet', x => x]]) : '');
+    }
+    if (!dryRun) loadStatus();
+  } catch (e) { msg('runMsg', e.message, 'err'); }
+}
+
+if (KEY) showDash();
+</script>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Setup Guide – HOD Meeting Absence Email</title>
+<style>
+  body{font-family:Segoe UI,Arial,sans-serif;max-width:900px;margin:30px auto;padding:0 20px;color:#222;line-height:1.6}
+  h1{color:#1f4e79;border-bottom:3px solid #1f4e79;padding-bottom:8px}
+  h2{color:#fff;background:#1f4e79;padding:8px 14px;border-radius:6px;margin-top:40px}
+  h3{color:#1f4e79;margin-top:26px}
+  code{background:#f2f2f2;padding:2px 6px;border-radius:4px;font-family:Consolas,monospace}
+  .box{border-left:5px solid #2e75b6;background:#eef5fc;padding:10px 16px;margin:14px 0;border-radius:4px}
+  .warn{border-left:5px solid #c00000;background:#fdeeee;padding:10px 16px;margin:14px 0;border-radius:4px}
+  .ok{border-left:5px solid #38761d;background:#eef7ea;padding:10px 16px;margin:14px 0;border-radius:4px}
+  ol li{margin-bottom:8px}
+  table{border-collapse:collapse;width:100%;margin:10px 0}
+  td,th{border:1px solid #ccc;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#dde8f3}
+</style>
+</head>
+<body>
+
+<h1>HOD Meeting – Automatic Absence Email<br><small style="font-size:16px;color:#555">Complete setup guide (about 30 minutes, one time only)</small></h1>
+
+<h3>What this does</h3>
+<p>Every working day at about <b>11:45 AM</b>, after the 10:45 AM HOD meeting, the automation asks Google Meet who joined.
+Every HOD on your list who did <b>not</b> join gets the email <i>"Notice: Absence from Mandatory HOD Meeting"</i>.
+You (the Admin) get a summary of who was present and who was absent. Everything is saved in a Google Sheet.</p>
+
+<div class="box"><b>Built-in safety:</b>
+<ul>
+<li>If no meeting happened today (cancelled, holiday, wrong link), <b>nobody</b> is emailed. You get an alert instead.</li>
+<li>Sundays, dates in the <b>Holidays</b> tab, and HODs in the <b>Approved Leave</b> tab are skipped.</li>
+<li>Nobody gets the email twice for the same day.</li>
+<li>It starts in <b>Test Mode</b>, so all emails come to you first until you switch it to live.</li>
+</ul></div>
+
+<div class="warn"><b>Two must-haves before you start:</b>
+<ol>
+<li>The HOD meeting must use the <b>same Google Meet link every day</b> (a daily repeating Google Calendar event gives you that).</li>
+<li>Do this whole setup while signed in to the <b>Google account that created that meeting</b> (your company Google Workspace account). Google only shows attendance to the meeting's owner.</li>
+</ol></div>
+
+<h3>Files in this folder</h3>
+<table>
+<tr><th>File</th><th>What it is</th></tr>
+<tr><td><code>Code.gs</code></td><td>The automation itself. You will copy and paste it into Google.</td></tr>
+<tr><td><code>appsscript.json</code></td><td>A small settings file (time zone and permissions). You will copy and paste it too.</td></tr>
+<tr><td><code>Email Template.txt</code></td><td>Your email wording, for reference. You can edit it later in the Google Sheet.</td></tr>
+<tr><td>This guide</td><td>Step-by-step instructions.</td></tr>
+</table>
+
+<div class="box"><b>How to open a file to copy its text:</b> right-click the file → <b>Open with</b> → <b>Notepad</b>.
+Then press <code>Ctrl + A</code> (selects everything) and <code>Ctrl + C</code> (copies it).
+To paste somewhere, click there and press <code>Ctrl + V</code>.</div>
+
+<!-- ===================================================== -->
+<h2>PART A – Create the Google Sheet and paste the code</h2>
+<ol>
+<li>Open Google Chrome and go to <code>https://sheets.new</code> . A new blank Google Sheet opens.</li>
+<li>Click the title <b>"Untitled spreadsheet"</b> at the top left and rename it to <b>HOD Meeting Attendance</b>. Press Enter.</li>
+<li>In the menu at the top, click <b>Extensions</b> → <b>Apps Script</b>. A new tab opens with a code editor.</li>
+<li>At the top left of that tab, click <b>"Untitled project"</b> and rename it to <b>HOD Meeting Automation</b>. Click <b>Rename</b>.</li>
+<li>In the editor you will see a file <code>Code.gs</code> with a few lines like <code>function myFunction() {}</code>.
+Click inside that code, press <code>Ctrl + A</code>, then <code>Delete</code>, so it is empty.</li>
+<li>Open <code>Code.gs</code> from this folder in Notepad, press <code>Ctrl + A</code>, <code>Ctrl + C</code>.
+Go back to the Apps Script tab, click in the empty editor, press <code>Ctrl + V</code>.</li>
+<li>Press <code>Ctrl + S</code> to save. (A small "Saving…" message appears, then it disappears.)</li>
+<li>Now the settings file. On the far left, click the <b>gear icon ⚙ (Project Settings)</b>.</li>
+<li>Tick the box <b>"Show 'appsscript.json' manifest file in editor"</b>.</li>
+<li>On the far left, click the <b>&lt; &gt; icon (Editor)</b>. You now see a second file <code>appsscript.json</code> in the file list. Click it.</li>
+<li>Select everything in it (<code>Ctrl + A</code>) and delete it. Open <code>appsscript.json</code> from this folder in Notepad,
+copy everything, and paste it here. Press <code>Ctrl + S</code>.</li>
+</ol>
+<p>Keep this Apps Script tab open. You will come back to it in Part C.</p>
+
+<!-- ===================================================== -->
+<h2>PART B – Turn on Google Meet access (Google Cloud)</h2>
+<p>Google requires a free "Cloud project" before a script can read Meet attendance. You only do this once. No payment or card is needed.</p>
+
+<h3>B1. Create the project</h3>
+<ol>
+<li>Open a new Chrome tab and go to <code>https://console.cloud.google.com</code> . Make sure the account at the top right is the same company account.</li>
+<li>If it asks you to agree to Terms of Service, select your country (India), tick the box, and click <b>Agree and continue</b>.</li>
+<li>At the top left, next to "Google Cloud", click the <b>project picker</b> (it may say "Select a project"). In the window that opens, click <b>NEW PROJECT</b> (top right).</li>
+<li>Project name: <b>HOD Meeting Automation</b>. Leave the rest as it is. Click <b>CREATE</b>.</li>
+<li>Wait about 20 seconds. A notification appears. Click <b>SELECT PROJECT</b> in it (or pick the project from the project picker). The top bar must now show <b>HOD Meeting Automation</b>.</li>
+</ol>
+
+<h3>B2. Turn on the two APIs</h3>
+<ol>
+<li>Click the search bar at the top of the page, type <b>Google Meet REST API</b>, and click the result with that name.</li>
+<li>Click the blue <b>ENABLE</b> button. Wait until the page changes.</li>
+<li>Click the search bar again, type <b>People API</b>, click the result, and click <b>ENABLE</b>.</li>
+</ol>
+<div class="box">The People API lets the script turn a Meet participant into an email address, so matching is exact. If it ever can't, the script falls back to the "Name shown in Google Meet" column.</div>
+
+<h3>B3. Set up the consent screen</h3>
+<ol>
+<li>Click the search bar, type <b>OAuth consent screen</b>, and click it. (It may open a page called <b>Google Auth Platform</b>.)</li>
+<li>If you see <b>GET STARTED</b>, click it. Fill in:
+  <ul>
+  <li><b>App name:</b> HOD Meeting Automation</li>
+  <li><b>User support email:</b> pick your email from the list</li>
+  </ul>Click <b>NEXT</b>.</li>
+<li><b>Audience:</b>
+  <ul>
+  <li>Account ends in <b>@gmail.com</b> → choose <b>External</b>.</li>
+  <li>Company account (e.g. name@yourcompany.com) → choose <b>Internal</b>.</li>
+  </ul>Click <b>NEXT</b>.</li>
+<li><b>Contact information:</b> type your email. Click <b>NEXT</b>.</li>
+<li>Tick the box to agree to the policy, click <b>CONTINUE</b>, then <b>CREATE</b>.</li>
+<li><b>Only if you chose External:</b> on the left click <b>Audience</b>. Under "Publishing status" click <b>PUBLISH APP</b> → <b>CONFIRM</b>. The status must say <b>In production</b>.
+<br><small>If you leave it as "Testing", Google stops the daily automation every 7 days.</small></li>
+</ol>
+<div class="warn"><b>Seeing "Access blocked … can only be used within its organisation (Error 403: org_internal)"?</b>
+You chose Internal but your account is @gmail.com. Fix: Google Cloud → search <b>OAuth consent screen</b> → <b>Audience</b> → click <b>MAKE EXTERNAL</b> → choose <b>In production</b> → <b>CONFIRM</b>. Then try again in the sheet.</div>
+
+<h3>B4. Copy the project number</h3>
+<ol>
+<li>Click the search bar, type <b>Dashboard</b>, and open the project <b>Dashboard</b> (or click the ☰ menu → <b>Cloud overview</b> → <b>Dashboard</b>).</li>
+<li>In the <b>Project info</b> box you will see <b>Project number</b>, a long number like <code>123456789012</code>. Select it with your mouse and press <code>Ctrl + C</code>.
+<br><small>Use the Project <b>number</b> (only digits), not the Project ID.</small></li>
+</ol>
+
+<!-- ===================================================== -->
+<h2>PART C – Link the script to the Cloud project</h2>
+<ol>
+<li>Go back to the <b>Apps Script</b> tab.</li>
+<li>Click the <b>gear icon ⚙ (Project Settings)</b> on the left.</li>
+<li>Scroll to <b>Google Cloud Platform (GCP) Project</b> and click <b>Change project</b>.</li>
+<li>Paste the project number (<code>Ctrl + V</code>) and click <b>Set project</b>. If it asks to confirm, click <b>Confirm</b>.</li>
+<li>You should now see your project number shown there. Done.</li>
+</ol>
+
+<!-- ===================================================== -->
+<h2>PART D – First run: build the sheet tabs</h2>
+<ol>
+<li>Go to the Google Sheet tab (<b>HOD Meeting Attendance</b>) and press <code>F5</code> to reload the page.</li>
+<li>After a few seconds a new menu <b>HOD Meeting</b> appears at the top, next to "Help".</li>
+<li>Click <b>HOD Meeting</b> → <b>1. Set up sheets (first time only)</b>.</li>
+<li>A box says <b>"Authorization required"</b>. Click <b>Continue</b> (or <b>OK</b>), then pick your company account.</li>
+<li><b>@gmail.com accounts only:</b> a screen says <b>"Google hasn't verified this app"</b>. This is normal for your own script. Click <b>Advanced</b> (small link, bottom left), then <b>Go to HOD Meeting Automation (unsafe)</b>.</li>
+<li>Google shows a list of permissions (see your spreadsheet, send email as you, view Meet conference info, see your organisation's directory, and so on).
+If there is a <b>"Select all"</b> tick box, tick it. Click <b>Allow</b> (or <b>Continue</b>).</li>
+<li>Click <b>HOD Meeting → 1. Set up sheets</b> once more if nothing happened the first time. You will see the message <b>"Setup done!"</b> and six new tabs at the bottom:
+<b>Settings, HOD List, Approved Leave, Holidays, Absence Log, Run Log</b>.</li>
+</ol>
+
+<!-- ===================================================== -->
+<h2>PART E – Fill in your details</h2>
+
+<h3>E1. Settings tab (edit only the yellow column B)</h3>
+<table>
+<tr><th>Setting</th><th>What to put</th></tr>
+<tr><td>Meeting Link or Code</td><td>Paste the HOD meeting link, e.g. <code>https://meet.google.com/abc-defg-hij</code>. To get it, open the meeting in Google Calendar and copy the "Join with Google Meet" link.</td></tr>
+<tr><td>Run Check At</td><td><code>11:45</code> is already set. The check runs within about 15 minutes of this time. It must be <b>after</b> the meeting usually ends.</td></tr>
+<tr><td>Working Days</td><td><code>Mon,Tue,Wed,Thu,Fri,Sat</code> is already set (Sunday is skipped).</td></tr>
+<tr><td>Admin Email</td><td>Your email is already filled in. You get summaries, alerts, and all test emails.</td></tr>
+<tr><td>CC Emails</td><td>Optional. For example, the HR head's email. Separate more than one with commas.</td></tr>
+<tr><td>Reply-To Email</td><td>Optional. If an HOD replies, the reply goes to this address (e.g. the HR mailbox).</td></tr>
+<tr><td>Sender Name</td><td><code>HR Department</code></td></tr>
+<tr><td>Test Mode</td><td>Keep <b>YES</b> for now.</td></tr>
+<tr><td>Email Subject / Email Body</td><td>Already filled with your template. <code>[Name]</code> and <code>[Date]</code> are filled in automatically.</td></tr>
+</table>
+
+<h3>E2. HOD List tab</h3>
+<p>One row per HOD. Delete the "Example Person" row (or leave it, since its Active value is NO).</p>
+<table>
+<tr><th>Name</th><th>Email</th><th>Name shown in Google Meet</th><th>Active (YES/NO)</th></tr>
+<tr><td>Neha Sharma</td><td>neha@yourcompany.com</td><td>Neha Sharma</td><td>YES</td></tr>
+</table>
+<ul>
+<li><b>Name:</b> used in "Dear [Name]".</li>
+<li><b>Email:</b> where the notice goes. It should be the same account they use to join Meet.</li>
+<li><b>Name shown in Google Meet:</b> exactly as it appears on their tile in the meeting. This is a backup match in case Google doesn't give the email. <b>With a @gmail.com setup this column is the main match</b>, because Google usually doesn't share Gmail users' emails. Fill it carefully for every HOD.</li>
+<li><b>Active:</b> YES to include. Set NO when someone leaves, so you don't need to delete the row.</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2>PART F – Test it</h2>
+<ol>
+<li>Click <b>HOD Meeting → 2. Test connection to Google Meet</b>.
+<br>✅ You should see <b>"Connection works!"</b> with the meetings of the last 7 days and the number of participants.
+<br>❌ If you see an error, check the Troubleshooting section below.</li>
+<li>Click <b>HOD Meeting → 3. Run today's check now</b> → <b>Yes</b>.
+<br>Because Test Mode = YES, every absence notice comes to <b>your</b> inbox with <b>[TEST]</b> in the subject, and shows who it would have gone to. You also get the attendance summary.</li>
+<li>Check the summary. Is the present/absent list correct? If someone who joined shows as absent, fix their <b>Email</b> or <b>Name shown in Google Meet</b> in the HOD List.</li>
+<li>Open the <b>Absence Log</b> tab and delete the TEST rows (select the rows → right-click → <b>Delete rows</b>).</li>
+</ol>
+
+<!-- ===================================================== -->
+<h2>PART G – Switch it on</h2>
+<ol>
+<li>Click <b>HOD Meeting → 4. Turn ON daily automatic check</b>. The message "Daily check is ON" appears.</li>
+<li>Leave Test Mode = YES for 1–2 days and check the [TEST] emails and summaries each day.</li>
+<li>When you are happy, go to the <b>Settings</b> tab and change <b>Test Mode</b> to <b>NO</b>. From then on, real emails go to absent HODs.</li>
+</ol>
+<div class="ok">That's it. Nothing needs to stay open: it runs on Google's servers every day, even if your computer is off.</div>
+
+<!-- ===================================================== -->
+<h2>Day-to-day use</h2>
+<table>
+<tr><th>Situation</th><th>What to do</th></tr>
+<tr><td>An HOD has approved leave</td><td>Before 11:45 AM, add a row in <b>Approved Leave</b>: Date (DD/MM/YYYY), their Email, Reason. They are logged as "On approved leave" and get no email.</td></tr>
+<tr><td>No meeting on a holiday</td><td>Add the date in <b>Holidays</b>. (Even if you forget, no meeting means no emails. You just get an alert.)</td></tr>
+<tr><td>New HOD joins / someone leaves</td><td>Add a row in <b>HOD List</b> / set Active to NO.</td></tr>
+<tr><td>Want to see history</td><td><b>Absence Log</b> has every absence by date. <b>Run Log</b> shows what happened each day.</td></tr>
+<tr><td>Change the email wording</td><td>Edit <b>Email Subject / Email Body</b> in Settings. Keep <code>[Name]</code> and <code>[Date]</code>.</td></tr>
+<tr><td>Change the check time</td><td>Edit <b>Run Check At</b>, then click <b>HOD Meeting → 4. Turn ON daily automatic check</b> again.</td></tr>
+<tr><td>Pause everything</td><td><b>HOD Meeting → Turn OFF daily automatic check</b>.</td></tr>
+</table>
+
+<!-- ===================================================== -->
+<h2>Troubleshooting</h2>
+<table>
+<tr><th>Message / problem</th><th>Fix</th></tr>
+<tr><td>"Google API error 403 … SERVICE_DISABLED" or "has not been used in project"</td><td>Part B2: the Google Meet REST API (or People API) is not enabled. Make sure the top bar in Google Cloud shows <b>HOD Meeting Automation</b> when you click Enable. Wait 2–3 minutes after enabling and try again.</td></tr>
+<tr><td>"Google API error 403 … PERMISSION_DENIED" / insufficient scopes</td><td>Check Part C (project number linked). Then in the sheet run <b>1. Set up sheets</b> again and approve every permission.</td></tr>
+<tr><td>"No meetings were found for code …"</td><td>The link in Settings is not the HOD meeting link, or this Google account did not create that meeting. Open the Calendar event, copy the Meet link again, and check who the organiser is.</td></tr>
+<tr><td>An HOD joined but is marked absent</td><td>They probably joined from a different Google account (for example personal Gmail), or not signed in. Put the name they appear with in Meet into <b>Name shown in Google Meet</b>, or ask them to join with their company account.</td></tr>
+<tr><td>The HOD Meeting menu doesn't appear</td><td>Reload the sheet (<code>F5</code>) and wait 5–10 seconds. If it is still missing, open Extensions → Apps Script and check that Code.gs was pasted and saved.</td></tr>
+<tr><td>Error emails "HOD Meeting automation – ERROR"</td><td>Open the <b>Run Log</b> tab. The error text says what went wrong. No absence emails are sent on a day with an error.</td></tr>
+</table>
+
+</body>
+</html>

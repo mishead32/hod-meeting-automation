@@ -1,0 +1,15 @@
+Subject: Notice: Absence from Mandatory HOD Meeting
+
+Dear [Name],
+
+You were absent from today's mandatory HOD meeting - [Date]. Because attendance is compulsory for all employees to review performance, productivity, and work-related challenges, a 10-point deduction has been applied to your performance score per management policy.
+
+Please ensure you attend all scheduled meetings moving forward. If you had an approved absence, kindly share the details for our records.
+
+Regards,
+HR department
+
+------------------------------------------------------------
+[Name] and [Date] are filled in automatically, e.g. "Dear Neha Sharma" and "01 Dec 2026 (Tuesday)".
+To change the wording, edit "Email Subject" / "Email Body" in the Settings tab of the Google Sheet
+(this file is for reference only).
