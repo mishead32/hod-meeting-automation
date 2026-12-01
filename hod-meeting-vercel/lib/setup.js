@@ -16,7 +16,7 @@ export async function setupSheet() {
   const existing = new Map(ss.sheets.map(s => [s.properties.title, s.properties.sheetId]));
   const requests = [{
     updateSpreadsheetProperties: {
-      properties: { locale: 'en_IN', timeZone: 'Asia/Kolkata' },
+      properties: { locale: 'en_GB', timeZone: 'Asia/Kolkata' },
       fields: 'locale,timeZone'
     }
   }];
