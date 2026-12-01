@@ -1,6 +1,6 @@
 // Run with:  npm test
 import assert from 'node:assert/strict';
-import { matchAttendance, toDateKey, extractMeetingCode, istInfo, istTime } from '../lib/check.js';
+import { makeExcluder, matchAttendance, toDateKey, extractMeetingCode, istInfo, istTime } from '../lib/check.js';
 
 const hods = [
   { name: 'Neha Sharma', email: 'neha@x.com', meetName: 'Neha S' },
@@ -29,4 +29,11 @@ const d = istInfo(new Date('2026-12-01T20:00:00Z')); // 2 Dec 01:30 IST
 assert.equal(d.key, '2026-12-02');
 assert.equal(d.dayShort, 'wed');
 assert.equal(istTime('2026-12-01T05:15:00Z'), '10:45 AM');
+const ex = makeExcluder(undefined);
+assert.ok(ex('Gurmeet Singh')); assert.ok(ex("Boney's AI Notebook")); assert.ok(ex('Read AI Notetaker')); assert.ok(!ex('Boney'));
+const r2 = matchAttendance(
+  [{ name: 'Gurmeet', email: 'g@x.com', meetName: '' }],
+  [{ signedinUser: { displayName: 'Gurmeet Singh' } }, { signedinUser: { displayName: "Boney's AI Notebook" } }],
+  {}, new Set(), ex);
+assert.deepEqual(r2.notOnList, []);
 console.log('All tests passed ✔');

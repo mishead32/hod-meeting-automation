@@ -71,6 +71,20 @@ export function extractMeetingCode(v) {
 export const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 export const isYes = v => /^(yes|y|true|1)$/i.test(String(v || '').trim());
 
+// People / bots who must never be emailed, imported or flagged (editable in Settings → "Never Email").
+export const DEFAULT_NEVER_EMAIL = "Gurmeet Singh, Boney's AI Notebook";
+// Meeting note-taker bots are ignored automatically.
+const BOT_WORDS = /\b(notetaker|note taker|notebook|read ai|otter|fireflies|fathom|tl ?dv|meetgeek|bot)\b/i;
+
+export function makeExcluder(settingValue) {
+  const list = String(settingValue ?? DEFAULT_NEVER_EMAIL).split(',').map(normName).filter(Boolean);
+  return name => {
+    const n = normName(name);
+    if (!n) return false;
+    return list.includes(n) || BOT_WORDS.test(String(name)) || BOT_WORDS.test(n);
+  };
+}
+
 // ---------------- Sheet readers ----------------
 export async function getSettings() {
   const rows = await readRange(`${TAB.SETTINGS}!A2:B40`);
@@ -79,10 +93,10 @@ export async function getSettings() {
   return out;
 }
 
-async function readHods() {
+async function readHods(isExcluded = () => false) {
   const rows = await readRange(`${TAB.HODS}!A2:D`);
   return rows
-    .filter(r => r[1] && isYes(r[3]))
+    .filter(r => r[1] && isYes(r[3]) && !isExcluded(r[0]) && !isExcluded(r[2]))
     .map(r => ({ name: String(r[0] || r[1]).trim(), email: String(r[1]).trim(), meetName: String(r[2] || '').trim() }));
 }
 
@@ -90,12 +104,12 @@ async function readHods() {
  * Pure matching step (exported so it can be tested without Google).
  * participants: Meet API participant objects. Returns present / absent lists etc.
  */
-export function matchAttendance(hods, participants, leaveMap, alreadySent) {
+export function matchAttendance(hods, participants, leaveMap, alreadySent, isExcluded = () => false) {
   const present = new Map();     // normName -> earliest join ISO
   const seenNames = new Map();   // normName -> display name
   for (const p of participants) {
     const name = p.signedinUser?.displayName || p.anonymousUser?.displayName || '';
-    if (!name) continue;
+    if (!name || isExcluded(name)) continue;
     const k = normName(name);
     seenNames.set(k, name);
     const t = p.earliestStartTime || '';
@@ -167,8 +181,9 @@ export async function runCheck({ dryRun = false, when = new Date() } = {}) {
   const participants = [];
   for (const r of records) participants.push(...await listParticipants(r.name));
 
-  const hods = await readHods();
-  if (!hods.length) throw new Error('No active HODs in the "HOD List" tab (Active must be YES).');
+  const isExcluded = makeExcluder(st['Never Email']);
+  const hods = await readHods(isExcluded);
+  if (!hods.length) throw new Error('No active HODs with an email in the "HOD List" tab (Email filled and Active = YES).');
 
   const leaveRows = await readRange(`${TAB.LEAVE}!A2:C`);
   const leaveMap = {};
@@ -179,7 +194,7 @@ export async function runCheck({ dryRun = false, when = new Date() } = {}) {
     .filter(r => toDateKey(r[0]) === day.key && String(r[3] || '').startsWith('Absent – email sent'))
     .map(r => String(r[2]).trim().toLowerCase()));
 
-  const res = matchAttendance(hods, participants, leaveMap, alreadySent);
+  const res = matchAttendance(hods, participants, leaveMap, alreadySent, isExcluded);
 
   if (!dryRun) {
     const subjectBase = String(st['Email Subject'] || DEFAULT_SUBJECT);
@@ -230,4 +245,39 @@ export async function runCheck({ dryRun = false, when = new Date() } = {}) {
     alreadyEmailed: res.alreadyEmailed.map(h => h.name),
     notOnList: res.notOnList
   };
+}
+
+// ---------------- Import names from a meeting into HOD List ----------------
+/** Finds today's meeting (or the latest in the last 7 days) and adds new joiners to the HOD List. */
+export async function importFromMeeting(when = new Date()) {
+  const st = await getSettings();
+  const isExcluded = makeExcluder(st['Never Email']);
+  const code = extractMeetingCode(st['Meeting Link or Code']);
+  const to = new Date(when.getTime() + 60 * 1000);
+  const from = new Date(to.getTime() - 7 * 24 * 3600 * 1000);
+  const records = await listConferenceRecords(code, from, to);
+  if (!records.length) throw new Error(`No meeting found for code ${code} in the last 7 days.`);
+  const latest = records[0];
+  const meetingDay = istInfo(new Date(latest.startTime)).nice;
+  const sameDay = records.filter(r => istInfo(new Date(r.startTime)).key === istInfo(new Date(latest.startTime)).key);
+  const participants = [];
+  for (const r of sameDay) participants.push(...await listParticipants(r.name));
+
+  const existing = await readRange(`${TAB.HODS}!A2:D`);
+  const known = new Set();
+  existing.forEach(r => { [r[0], r[2]].forEach(n => { if (n) known.add(normName(n)); }); });
+
+  const added = [], skipped = [];
+  const seen = new Set();
+  for (const p of participants) {
+    const name = (p.signedinUser?.displayName || p.anonymousUser?.displayName || '').trim();
+    const k = normName(name);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    if (isExcluded(name)) { skipped.push(name); continue; }
+    if (known.has(k)) continue;
+    added.push(name);
+  }
+  await appendRows(`${TAB.HODS}!A:D`, added.map(n => [n, '', n, 'YES']));
+  return { meetingDay, added, skippedExcluded: skipped, alreadyInList: seen.size - added.length - skipped.length };
 }

@@ -1,6 +1,19 @@
 // Creates the tabs, headings and default settings in the Google Sheet (safe to run again – never overwrites data).
-import { getSpreadsheet, batchUpdate, readRange, writeRange, getMyEmail } from './google.js';
-import { TAB, DEFAULT_SUBJECT, DEFAULT_BODY } from './check.js';
+import { getSpreadsheet, batchUpdate, readRange, writeRange, appendRows, getMyEmail } from './google.js';
+import { TAB, DEFAULT_SUBJECT, DEFAULT_BODY, DEFAULT_NEVER_EMAIL } from './check.js';
+
+// Settings rows added later than the first version – appended to existing sheets if missing.
+const EXTRA_SETTINGS = [
+  ['Never Email', DEFAULT_NEVER_EMAIL, 'Comma-separated Meet names that are never emailed, imported or flagged (boss, note-taker bots). Bots like Read AI / Otter are skipped automatically.']
+];
+
+export async function ensureSettingRows() {
+  const rows = await readRange(`${TAB.SETTINGS}!A2:A40`);
+  const have = new Set(rows.map(r => String(r[0] || '').trim()));
+  const missing = EXTRA_SETTINGS.filter(r => !have.has(r[0]));
+  if (missing.length) await appendRows(`${TAB.SETTINGS}!A:C`, missing);
+  return missing.map(r => r[0]);
+}
 
 const HEADERS = {
   [TAB.SETTINGS]: ['Setting', 'Value', 'What to enter'],
@@ -44,7 +57,8 @@ export async function setupSheet() {
         ['Sender Name', 'HR Department', 'Name shown as the sender'],
         ['Test Mode', 'YES', 'YES = all notices go to Admin only. Change to NO to go live.'],
         ['Email Subject', DEFAULT_SUBJECT, 'Subject of the absence notice'],
-        ['Email Body', DEFAULT_BODY, 'Use [Name] and [Date] – filled in automatically']
+        ['Email Body', DEFAULT_BODY, 'Use [Name] and [Date] – filled in automatically'],
+        ...EXTRA_SETTINGS
       ]);
     }
     if (name === TAB.HODS) {
@@ -73,5 +87,6 @@ export async function setupSheet() {
     style.push({ updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } });
   }
   await batchUpdate(style);
+  await ensureSettingRows();
   return { title: ss.properties.title, created };
 }

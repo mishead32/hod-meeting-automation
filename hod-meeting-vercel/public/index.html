@@ -59,6 +59,7 @@
       <div class="row" style="margin-top:12px">
         <button onclick="connect()">1. Connect Google account</button>
         <button onclick="setup()">2. Set up Google Sheet</button>
+        <button onclick="importNames()">3. Import names from meeting</button>
         <a class="btn secondary hidden" id="sheetLink" target="_blank">Open Google Sheet ↗</a>
         <button class="secondary" onclick="loadStatus()">Refresh</button>
         <button class="secondary" onclick="logout()">Log out</button>
@@ -139,6 +140,20 @@ async function setup() {
     const r = await api('/api/setup', { method: 'POST' });
     msg('statusMsg', `Done – "${r.title}". ${r.created.length ? 'Created: ' + r.created.join(', ') : 'All tabs already existed (nothing overwritten).'}\nNext: open the sheet, paste the meeting link in Settings and fill the HOD List.`, 'good');
     loadStatus();
+  } catch (e) { msg('statusMsg', e.message, 'err'); }
+}
+
+async function importNames() {
+  if (!confirm('Add everyone who joined the latest HOD meeting to the HOD List? (People already in the list, Gurmeet Singh and note-taker bots are skipped.)')) return;
+  msg('statusMsg', 'Reading the latest meeting…');
+  try {
+    const r = await api('/api/import', { method: 'POST' });
+    let t = `Meeting of ${r.meetingDay}: added ${r.added.length} name(s) to the HOD List.`;
+    if (r.added.length) t += '\n• ' + r.added.join('\n• ');
+    if (r.skippedExcluded.length) t += `\n\nSkipped (never email): ${r.skippedExcluded.join(', ')}`;
+    if (r.alreadyInList) t += `\nAlready in the list: ${r.alreadyInList}`;
+    t += '\n\nNext: open the sheet → HOD List → type each person\'s Email. Rows without an email are never emailed. Delete anyone who is not an HOD.';
+    msg('statusMsg', t, 'good');
   } catch (e) { msg('statusMsg', e.message, 'err'); }
 }
 
