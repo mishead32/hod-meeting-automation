@@ -81,7 +81,7 @@ export function makeExcluder(settingValue) {
   return name => {
     const n = normName(name);
     if (!n) return false;
-    return list.includes(n) || BOT_WORDS.test(String(name)) || BOT_WORDS.test(n);
+    return list.some(e => n === e || n.startsWith(e + ' ')) || BOT_WORDS.test(String(name)) || BOT_WORDS.test(n);
   };
 }
 

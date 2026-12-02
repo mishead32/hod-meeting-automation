@@ -30,7 +30,7 @@ assert.equal(d.key, '2026-12-02');
 assert.equal(d.dayShort, 'wed');
 assert.equal(istTime('2026-12-01T05:15:00Z'), '10:45 AM');
 const ex = makeExcluder(undefined);
-assert.ok(ex('Gurmeet Singh')); assert.ok(ex("Boney's AI Notebook")); assert.ok(ex('Read AI Notetaker')); assert.ok(!ex('Boney'));
+assert.ok(ex('Gurmeet Singh')); assert.ok(ex("Boney's AI Notebook")); assert.ok(ex('Read AI Notetaker')); assert.ok(!ex('Boney')); assert.ok(ex('Gurmeet Singh Arora')); assert.ok(!ex('Gurmeet Kaur'));
 const r2 = matchAttendance(
   [{ name: 'Gurmeet', email: 'g@x.com', meetName: '' }],
   [{ signedinUser: { displayName: 'Gurmeet Singh' } }, { signedinUser: { displayName: "Boney's AI Notebook" } }],
