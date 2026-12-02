@@ -59,7 +59,7 @@
       <div class="row" style="margin-top:12px">
         <button onclick="connect()">1. Connect Google account</button>
         <button onclick="setup()">2. Set up Google Sheet</button>
-        <button onclick="importNames()">3. Import names from meeting</button>
+        <button onclick="importNames()">3. Import names + emails from meeting</button>
         <a class="btn secondary hidden" id="sheetLink" target="_blank">Open Google Sheet ↗</a>
         <button class="secondary" onclick="loadStatus()">Refresh</button>
         <button class="secondary" onclick="logout()">Log out</button>
@@ -144,16 +144,17 @@ async function setup() {
 }
 
 async function importNames() {
-  if (!confirm('Add everyone who joined the latest HOD meeting to the HOD List? (People already in the list, Gurmeet Singh and note-taker bots are skipped.)')) return;
-  msg('statusMsg', 'Reading the latest meeting…');
+  if (!confirm('Import from the latest HOD meeting?\n\n• New people are added to the HOD List with their email (from Google Contacts)\n• Missing emails for people already in the list are filled in\n• Gurmeet Singh and note-taker bots are skipped')) return;
+  msg('statusMsg', 'Reading the meeting and looking up email addresses…');
   try {
     const r = await api('/api/import', { method: 'POST' });
-    let t = `Meeting of ${r.meetingDay}: added ${r.added.length} name(s) to the HOD List.`;
-    if (r.added.length) t += '\n• ' + r.added.join('\n• ');
+    let t = `Meeting of ${r.meetingDay}:`;
+    t += `\n\nAdded ${r.added.length} new name(s):` + (r.added.length ? '\n• ' + r.added.map(a => `${a.name} – ${a.email || 'email not found'}`).join('\n• ') : ' none');
+    t += `\n\nEmails filled for people already in the list: ${r.filled.length}` + (r.filled.length ? '\n• ' + r.filled.map(a => `${a.name} – ${a.email}`).join('\n• ') : '');
     if (r.skippedExcluded.length) t += `\n\nSkipped (never email): ${r.skippedExcluded.join(', ')}`;
-    if (r.alreadyInList) t += `\nAlready in the list: ${r.alreadyInList}`;
-    t += '\n\nNext: open the sheet → HOD List → type each person\'s Email. Rows without an email are never emailed. Delete anyone who is not an HOD.';
-    msg('statusMsg', t, 'good');
+    if (r.contactsError) t += `\n\n⚠ ${r.contactsError}`;
+    t += '\n\nOpen the sheet → HOD List and check column E (Note) for anyone whose email still needs typing.';
+    msg('statusMsg', t, r.contactsError ? 'err' : 'good');
   } catch (e) { msg('statusMsg', e.message, 'err'); }
 }
 

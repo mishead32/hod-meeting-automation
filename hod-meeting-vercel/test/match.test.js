@@ -1,6 +1,6 @@
 // Run with:  npm test
 import assert from 'node:assert/strict';
-import { makeExcluder, matchAttendance, toDateKey, extractMeetingCode, istInfo, istTime } from '../lib/check.js';
+import { pickEmails, makeExcluder, matchAttendance, toDateKey, extractMeetingCode, istInfo, istTime } from '../lib/check.js';
 
 const hods = [
   { name: 'Neha Sharma', email: 'neha@x.com', meetName: 'Neha S' },
@@ -36,4 +36,14 @@ const r2 = matchAttendance(
   [{ signedinUser: { displayName: 'Gurmeet Singh' } }, { signedinUser: { displayName: "Boney's AI Notebook" } }],
   {}, new Set(), ex);
 assert.deepEqual(r2.notOnList, []);
+const people = [
+  { name: 'Neha Chugh Arora', email: 'rm.nehachugh@gmail.com' },
+  { name: 'Vikram Dhiman', email: 'gd.gcsgroup@gmail.com' },
+  { name: 'Kiran Bala', email: 'kb@x.com' },
+  { name: 'Rajinder Singh', email: 'mis.gcs1@gmail.com' }
+];
+assert.deepEqual(pickEmails('Neha Chugh', people), ['rm.nehachugh@gmail.com']);
+assert.deepEqual(pickEmails('Vikram Dhiman', people), ['gd.gcsgroup@gmail.com']);
+assert.deepEqual(pickEmails('Kiran', people), []);           // single word must match exactly
+assert.deepEqual(pickEmails('Rajinder Singh', people, 'mis.gcs1@gmail.com'), []); // own account ignored
 console.log('All tests passed ✔');

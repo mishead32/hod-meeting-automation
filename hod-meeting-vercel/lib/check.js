@@ -1,6 +1,6 @@
 // Core logic: who missed today's HOD meeting, and email them.
 import {
-  listConferenceRecords, listParticipants, readRange, appendRows, sendEmail, getMyEmail
+  listConferenceRecords, listParticipants, readRange, appendRows, sendEmail, getMyEmail, searchPeople, batchWrite
 } from './google.js';
 
 export const TAB = {
@@ -247,28 +247,68 @@ export async function runCheck({ dryRun = false, when = new Date() } = {}) {
   };
 }
 
-// ---------------- Import names from a meeting into HOD List ----------------
-/** Finds today's meeting (or the latest in the last 7 days) and adds new joiners to the HOD List. */
+// ---------------- Find an email address for a name (Google Contacts) ----------------
+/** Pure helper: picks the email(s) whose contact name matches the Meet name. */
+export function pickEmails(meetName, people, myEmail = '') {
+  const n = normName(meetName);
+  if (!n) return [];
+  const words = n.split(' ');
+  const emails = new Set();
+  for (const p of people) {
+    const c = normName(p.name);
+    const email = String(p.email || '').toLowerCase();
+    if (!email || email === String(myEmail).toLowerCase()) continue;
+    const nameMatch = c && (c === n || c.startsWith(n + ' ') || n.startsWith(c + ' '));
+    // Single-word Meet names (e.g. "Kiran") must match exactly, to avoid picking the wrong Kiran
+    if (nameMatch && (words.length > 1 || c === n)) emails.add(email);
+  }
+  return [...emails];
+}
+
+export async function findEmail(meetName, myEmail) {
+  const people = await searchPeople(meetName);
+  const emails = pickEmails(meetName, people, myEmail);
+  if (emails.length === 1) return { email: emails[0], note: 'Email found in Google Contacts' };
+  if (emails.length > 1) return { email: '', note: 'Several emails found – type the right one: ' + emails.join(' / ') };
+  return { email: '', note: 'No email found – please type it' };
+}
+
+// ---------------- Import names (and emails) from a meeting into HOD List ----------------
+/**
+ * Finds today's meeting (or the latest in the last 7 days), adds new joiners to the HOD List
+ * with their email from Google Contacts, and also fills emails for existing rows that are blank.
+ */
 export async function importFromMeeting(when = new Date()) {
   const st = await getSettings();
   const isExcluded = makeExcluder(st['Never Email']);
+  const myEmail = await getMyEmail();
   const code = extractMeetingCode(st['Meeting Link or Code']);
   const to = new Date(when.getTime() + 60 * 1000);
   const from = new Date(to.getTime() - 7 * 24 * 3600 * 1000);
   const records = await listConferenceRecords(code, from, to);
   if (!records.length) throw new Error(`No meeting found for code ${code} in the last 7 days.`);
   const latest = records[0];
+  const latestKey = istInfo(new Date(latest.startTime)).key;
   const meetingDay = istInfo(new Date(latest.startTime)).nice;
-  const sameDay = records.filter(r => istInfo(new Date(r.startTime)).key === istInfo(new Date(latest.startTime)).key);
   const participants = [];
-  for (const r of sameDay) participants.push(...await listParticipants(r.name));
+  for (const r of records.filter(r => istInfo(new Date(r.startTime)).key === latestKey)) {
+    participants.push(...await listParticipants(r.name));
+  }
 
-  const existing = await readRange(`${TAB.HODS}!A2:D`);
+  const existing = await readRange(`${TAB.HODS}!A2:E`);
   const known = new Set();
   existing.forEach(r => { [r[0], r[2]].forEach(n => { if (n) known.add(normName(n)); }); });
 
-  const added = [], skipped = [];
-  const seen = new Set();
+  let contactsError = '';
+  const lookup = async name => {
+    if (contactsError) return { email: '', note: 'No email found – please type it' };
+    try { return await findEmail(name, myEmail); }
+    catch (e) { if (e.code === 'NO_SCOPE') { contactsError = e.message; return { email: '', note: e.message }; } throw e; }
+  };
+
+  // 1) New people from the meeting
+  const added = [], skipped = [], seen = new Set();
+  const newRows = [];
   for (const p of participants) {
     const name = (p.signedinUser?.displayName || p.anonymousUser?.displayName || '').trim();
     const k = normName(name);
@@ -276,8 +316,33 @@ export async function importFromMeeting(when = new Date()) {
     seen.add(k);
     if (isExcluded(name)) { skipped.push(name); continue; }
     if (known.has(k)) continue;
-    added.push(name);
+    const f = await lookup(name);
+    added.push({ name, email: f.email });
+    newRows.push([name, f.email, name, 'YES', f.note]);
   }
-  await appendRows(`${TAB.HODS}!A:D`, added.map(n => [n, '', n, 'YES']));
-  return { meetingDay, added, skippedExcluded: skipped, alreadyInList: seen.size - added.length - skipped.length };
+  await appendRows(`${TAB.HODS}!A:E`, newRows);
+
+  // 2) Existing rows that still have no email
+  const updates = [], filled = [];
+  for (let i = 0; i < existing.length; i++) {
+    const r = existing[i];
+    const name = r[2] || r[0];
+    if (!name || (r[1] && String(r[1]).trim()) || isExcluded(r[0]) || isExcluded(r[2])) continue;
+    let f = await lookup(name);
+    if (!f.email && r[0] && r[0] !== name) f = await lookup(r[0]);
+    const row = i + 2;
+    if (f.email) { updates.push({ range: `${TAB.HODS}!B${row}`, values: [[f.email]] }); filled.push({ name, email: f.email }); }
+    if (f.email || !String(r[4] || '').trim()) updates.push({ range: `${TAB.HODS}!E${row}`, values: [[f.note]] }); // keep existing notes
+  }
+  await batchWrite(updates);
+
+  return {
+    meetingDay,
+    added,
+    filled,
+    skippedExcluded: skipped,
+    alreadyInList: seen.size - added.length - skipped.length,
+    missingEmail: [...added.filter(a => !a.email).map(a => a.name)],
+    contactsError
+  };
 }

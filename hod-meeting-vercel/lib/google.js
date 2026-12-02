@@ -5,7 +5,9 @@ export const SCOPES = [
   'email',
   'https://www.googleapis.com/auth/meetings.space.readonly',
   'https://www.googleapis.com/auth/spreadsheets',
-  'https://www.googleapis.com/auth/gmail.send'
+  'https://www.googleapis.com/auth/gmail.send',
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/contacts.other.readonly'
 ];
 
 function env(name) {
@@ -152,6 +154,56 @@ export async function appendRows(range, values) {
 
 export async function batchUpdate(requests) {
   return api(SHEETS + env('SHEET_ID') + ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) });
+}
+
+export async function batchWrite(data) {
+  if (!data.length) return;
+  return api(SHEETS + env('SHEET_ID') + '/values:batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data })
+  });
+}
+
+// ---------------- Google Contacts (to find email addresses by name) ----------------
+let peopleWarm = false;
+/**
+ * Searches the connected account's Contacts and "Other contacts" (people it has emailed with).
+ * Returns [{ name, email }]. Throws an Error with code 'NO_SCOPE' if Contacts access was not granted.
+ */
+export async function searchPeople(query) {
+  const mask = 'names,emailAddresses';
+  const urls = [
+    q => `https://people.googleapis.com/v1/otherContacts:search?pageSize=30&readMask=${mask}&query=${encodeURIComponent(q)}`,
+    q => `https://people.googleapis.com/v1/people:searchContacts?pageSize=30&readMask=${mask}&query=${encodeURIComponent(q)}`
+  ];
+  const token = await getAccessToken();
+  const get = async url => {
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const text = await r.text();
+    if (r.status === 403 && /insufficient|PERMISSION_DENIED|SERVICE_DISABLED|has not been used/i.test(text)) {
+      const e = new Error(/SERVICE_DISABLED|has not been used/.test(text)
+        ? 'People API is not enabled in Google Cloud (search "People API" → Enable).'
+        : 'Contacts access not granted yet – click "1. Connect Google account" again and update GOOGLE_REFRESH_TOKEN.');
+      e.code = 'NO_SCOPE';
+      throw e;
+    }
+    if (!r.ok) return { results: [] };
+    return JSON.parse(text || '{}');
+  };
+  if (!peopleWarm) { // Google asks for one empty "warm-up" search before real searches
+    await Promise.all(urls.map(u => get(u(''))));
+    peopleWarm = true;
+  }
+  const out = [];
+  for (const u of urls) {
+    const data = await get(u(query));
+    for (const r of data.results || []) {
+      const p = r.person || {};
+      const name = p.names?.[0]?.displayName || '';
+      for (const e of p.emailAddresses || []) if (e.value) out.push({ name, email: e.value.trim() });
+    }
+  }
+  return out;
 }
 
 // ---------------- Gmail ----------------

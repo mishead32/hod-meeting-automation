@@ -17,7 +17,7 @@ export async function ensureSettingRows() {
 
 const HEADERS = {
   [TAB.SETTINGS]: ['Setting', 'Value', 'What to enter'],
-  [TAB.HODS]: ['Name', 'Email', 'Name shown in Google Meet', 'Active (YES/NO)'],
+  [TAB.HODS]: ['Name', 'Email', 'Name shown in Google Meet', 'Active (YES/NO)', 'Note'],
   [TAB.LEAVE]: ['Date (DD/MM/YYYY)', 'Email', 'Reason'],
   [TAB.HOLIDAYS]: ['Date (DD/MM/YYYY)', 'Holiday / reason no meeting'],
   [TAB.LOG]: ['Meeting Date', 'Name', 'Email', 'Status', 'Logged At', 'Note'],
